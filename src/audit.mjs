@@ -96,9 +96,22 @@ export function createAuditLog(path, { maxBytes = 16 * 1024 * 1024 } = {}) {
     }
   }
 
-  return Object.freeze({ append, recent });
+  function all() {
+    try {
+      fileSize();
+      const contents = readFileSync(filePath, "utf8");
+      if (!verifyContents(contents)) throw new Error("Receipt log integrity check failed.");
+      return contents.split(/\r?\n/u).filter(Boolean).map((line) => JSON.parse(line));
+    } catch (error) {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    }
+  }
+
+  return Object.freeze({ append, recent, all });
 }
 
 const auditLog = createAuditLog(config.auditPath);
 export const appendAudit = (...args) => auditLog.append(...args);
 export const recentAudit = (...args) => auditLog.recent(...args);
+export const allAudit = () => auditLog.all();

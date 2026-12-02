@@ -3,12 +3,16 @@
 !.env.example
 node_modules/
 dist/
+public/seller-signing.bundle.js
 coverage/
 artifacts/
 playwright-report/
 test-results/
 blob-report/
 data/*.jsonl
+data/*.sqlite
+data/*.sqlite-shm
+data/*.sqlite-wal
 data/facilitator-settlements/
 *.log
 *.pem

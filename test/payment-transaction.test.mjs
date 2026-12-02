@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import * as SDK from "@concordium/web-sdk";
 import { buildSponsoredTransferReview, createDigestBoundSigner, signableMatchesReview, TESTNET } from "../src/payment-transaction.mjs";
 
+const accountFixture = (byte) => SDK.AccountAddress.fromBuffer(new Uint8Array(32).fill(byte)).toString();
 const parties = {
   network: TESTNET,
-  sender: "3phKp6hd4vJU3WHexeVrc7mrkFbx3S9UtAxxsPEwE7S6rmNq7x",
-  recipient: "44khdNXk2yBn8PvJYFYNsKuZrV8oUvdHo23bL6dA7YyEYGkEF7",
-  sponsor: "4izZERn99ZDyiJ1PjBisVvaHMRNXZ2iZeKfwzd3Qxk6jfQMgY1",
+  sender: accountFixture(1),
+  recipient: accountFixture(2),
+  sponsor: accountFixture(3),
   amountMicroCcd: "1000000",
   asset: "CCD",
   nonce: SDK.SequenceNumber.create(5n),

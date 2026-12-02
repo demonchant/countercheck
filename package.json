@@ -4,14 +4,17 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13.0"
   },
   "scripts": {
+    "build:seller-signing": "node scripts/build-seller-signing.mjs",
+    "pretest:browser": "npm run build:seller-signing",
     "dev": "node --watch src/server.mjs",
     "start": "node src/server.mjs",
     "mcp": "node src/mcp.mjs",
     "agent": "node src/local-agent.mjs",
     "seller": "node src/seller-resource.mjs",
+    "preseller": "npm run build:seller-signing",
     "facilitator": "node src/facilitator.mjs",
     "demo:a2a": "node demo/a2a-sdk-interoperability.mjs",
     "test": "node test/run.mjs",
@@ -20,10 +23,12 @@
   },
   "dependencies": {
     "@a2a-js/sdk": "1.0.0",
+    "@concordium/browser-wallet-api-helpers": "3.3.0",
     "@concordium/web-sdk": "12.0.2",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@x402/concordium": "2.30.0",
-    "@x402/fetch": "2.30.0"
+    "@x402/fetch": "2.30.0",
+    "esbuild": "0.25.12"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0"

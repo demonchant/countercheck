@@ -468,11 +468,12 @@ async function refreshReceipts() {
     $("#receipt-count").textContent = `${records.length} ${records.length === 1 ? "record" : "records"}`;
     container.replaceChildren();
     if (!records.length) {
-      const empty = document.createElement("p"); empty.className = "empty-state"; empty.textContent = "No finalized paid receipts have been recorded in this local session."; container.append(empty); return;
+      const empty = document.createElement("p"); empty.className = "empty-state"; empty.textContent = "No payment or recovery records have been recorded in this local session."; container.append(empty); return;
     }
     for (const record of records) {
       const row = document.createElement("article"); row.className = "receipt-row";
-      const status = document.createElement("span"); status.className = "receipt-status"; status.textContent = safeRecordText(record.status).replaceAll("-", " ");
+      row.dataset.paymentIntentId = record.parentId || record.id || "";
+      const status = document.createElement("span"); status.className = "receipt-status"; status.textContent = safeRecordText(record.status).replaceAll(/[-_]/gu, " ");
       const detail = document.createElement("div"); detail.className = "receipt-detail";
       const time = document.createElement("b"); time.textContent = new Date(record.timestamp).toLocaleString(); detail.append(time);
       const facts = [record.asset && `${record.amountMicroCcd} ${record.asset} atomic units`, record.transactionHash && `tx ${record.transactionHash}`, record.responseDigest && `response sha256 ${record.responseDigest}`].filter(Boolean).join(" · ");
@@ -482,6 +483,40 @@ async function refreshReceipts() {
       if (record.explorerUrl) { link.href = record.explorerUrl; link.target = "_blank"; link.rel = "noreferrer"; link.textContent = "Check explorer ↗"; }
       else link.textContent = "No chain reference";
       row.append(status, detail, link); container.append(row);
+      if (["settlement_unresolved", "payment_finalized_fulfillment_pending"].includes(record.status) && record.parentId) {
+        const reconcile = document.createElement("button");
+        reconcile.className = "button button-outline";
+        reconcile.type = "button";
+        reconcile.textContent = "Check Testnet settlement";
+        reconcile.addEventListener("click", async () => {
+          reconcile.disabled = true;
+          reconcile.textContent = "Checking Testnet…";
+          try {
+            const result = await api("/api/payment/reconcile", { intentId: record.parentId });
+            reconcile.textContent = result.status === "paid_and_finalized"
+              ? "Paid fulfilment recovered; no new payment"
+              : result.status === "settlement_verified_fulfillment_unconfirmed"
+              ? "Settlement finalized; fulfilment unconfirmed"
+              : result.status === "settlement_unresolved" ? "Still pending; do not pay again" : "Reconciliation blocked";
+            announce(reconcile.textContent);
+            await refreshReceipts();
+            if (result.status === "paid_and_finalized" && result.resource) {
+              const recoveredRow = [...container.querySelectorAll("[data-payment-intent-id]")]
+                .find((candidate) => candidate.dataset.paymentIntentId === record.parentId);
+              if (recoveredRow) {
+                const title = document.createElement("strong"); title.textContent = "Recovered seller paid response";
+                const resource = document.createElement("pre"); resource.className = "response-preview";
+                resource.textContent = JSON.stringify(result.resource, null, 2);
+                recoveredRow.append(title, resource);
+              }
+            }
+          } catch {
+            reconcile.disabled = false;
+            reconcile.textContent = "Retry read-only Testnet check";
+          }
+        });
+        row.append(reconcile);
+      }
     }
   } catch {
     $("#receipt-count").textContent = localDemo ? "Unavailable" : "Guest session unavailable";

@@ -38,7 +38,7 @@ export function createCountercheckMcpServer() {
       if (missing.length) return resultText({ status: "blocked", missing });
       const [buyer, seller] = await Promise.all([
         inspectBadge(config.buyerBadge, config.accountAddress),
-        inspectBadge(config.sellerBadge, config.sellerPayTo),
+        inspectBadge(config.sellerBadge, config.sellerPayTo, { expectedResourceUrl: config.sellerResourceUrl }),
       ]);
       return resultText({ status: buyer.status === "verified" && seller.status === "verified" ? "verified" : "blocked", network: config.network, buyer, seller });
     }

@@ -1,0 +1,112 @@
+{
+  "stage": "02-payment-security",
+  "date": "2026-12-02",
+  "checkpoint": "32f0710 plus deployment guards and process-restart fixture verification",
+  "network": "Concordium Testnet only; no live payment, transaction submission or Testnet spending during this continuation",
+  "implementation": {
+    "challengeValidation": [
+      "bounded canonical PAYMENT-REQUIRED header",
+      "x402 v2 required resource URL must exactly match configured seller resource URL (HTTPS; loopback HTTP only in local development)",
+      "response URL checked when available; redirects rejected by request path",
+      "wrong origin, path, malformed URL, credentials, unsupported extensions and legacy/unknown fields rejected",
+      "selected requirement and full resource metadata are rebound on refresh"
+    ],
+    "authorization": "Existing explicit digest-bound buyer approval, exact native CCD/Testnet transfer, and 1 CCD hard ceiling preserved.",
+    "settlement": "Buyer queries the locally computed transaction hash on the fixed Testnet gRPC client regardless of seller response; only a matching finalized transfer establishes settlement.",
+    "fulfillmentResponse": "Seller requires an independent finalized Testnet read matching transaction hash, sender, recipient, sponsor and 1 CCD before saving or releasing exact response bytes. Buyer verifies the receipt digest/content bytes and independently rechecks finality.",
+    "recovery": "Buyer reconciliation checks its persisted transaction hash, then uses a shared-token authenticated seller recovery endpoint. Seller recovery reads its pre-settlement expected transaction hash and materializes content only after exact finality; it never resubmits. Pending/unavailable/mismatched states remain blocked.",
+    "recoveryHttp": "Exact Bearer authentication with constant-time token comparison; invalid stored amount/recipient/hash, non-final status, Registry failure or verifier errors return no resource. Valid duplicate recovery returns the identical committed response and receipt without another settlement call.",
+    "recoveryTokenCompatibility": "A constant-time compare helper and owner-run checker report only MATCH/MISSING_OR_MISMATCH. Tests use dummy values; no production secret was accessed or equality claimed.",
+    "replay": "SQLite WAL/FULL synchronous writes, BEGIN IMMEDIATE, unique transaction hash/request digest, persistent state constraints and seller request claims prevent a second unresolved payment/settlement for processes sharing the same DB file. Single persistent host only; not a cross-host database.",
+    "runtime": "Built-in node:sqlite requires Node >=22.13.0. Buyer Render DB path uses existing /var/data volume. Render seller settlement is hard-disabled until persistent storage and recovery are deployed and verified.",
+    "sellerCapability": "x402Support remains false; challenge-only verification and settlement return disabled."
+  },
+  "checks": [
+    {
+      "command": "node --test test/payment-state-store.test.mjs test/seller-fulfillment.test.mjs test/finalized-payment.test.mjs test/payment.test.mjs test/payment-recovery.test.mjs",
+      "result": "passed",
+      "passed": 68,
+      "failed": 0,
+      "skipped": 0,
+      "evidenceType": "unit tests against temporary SQLite files, independent handles, restart/replay and mocked facilitator/finality evidence; no HTTP recovery integration, live seller, wallet signature, network payment or multi-host proof"
+    },
+    {
+      "command": "npm run test:browser -- --grep \"unresolved payment offers|finalized seller recovery\"",
+      "result": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "evidenceType": "Playwright browser with mocked receipt/recovery APIs; verifies recovered content display and no purchase retry"
+    },
+    {
+      "command": "node --test test/seller-recovery-http.test.mjs test/seller-fulfillment.test.mjs",
+      "result": "passed",
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0,
+      "evidenceType": "Combined focused seller suites: eight local HTTP route cases plus coordinator interruption, replay, concurrency and content-gating cases. Temporary SQLite and mocked Registry/finality readers; handler/database reopen in one process, no live network or process-kill test."
+    },
+    {
+      "command": "node --test test/payment-deployment-guards.test.mjs test/seller-recovery-http.test.mjs",
+      "result": "passed",
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0,
+      "evidenceType": "Focused buyer/seller startup guard and seller HTTP tests. Tests configuration guards with fixture values and do not probe Render environment, secrets or persistent disk attachment."
+    },
+    {
+      "command": "node --test test/payment-deployment-guards.test.mjs test/seller-recovery-http.test.mjs test/seller-recovery-process.test.mjs",
+      "result": "passed",
+      "passed": 16,
+      "failed": 0,
+      "skipped": 0,
+      "evidenceType": "Focused startup, token-checker output, auth, HTTP recovery and two-child-process restart/replay suite. Uses temporary SQLite, synthetic transaction/receipt fixture, dummy tokens and mocked Registry/finality; no facilitator or Testnet calls."
+    }
+  ],
+  "browserRunNotes": [
+    "Initial sandbox attempt was blocked by child-process spawn EPERM.",
+    "Earlier focused reconciliation UI regression passed 1/1; current focused pair passed 2/2.",
+    "Current browser run mocks buyer API responses and does not exercise the seller recovery HTTP route."
+  ],
+  "liveTestnet": {
+    "registryReads": 0,
+    "sellerEndpointProbes": 0,
+    "transactionSubmissions": 0,
+    "explorerReads": 0,
+    "fundsSpent": "none",
+    "walletSigning": 0
+  },
+  "knownLimitations": [
+    "Buyer quote and unsigned review/approval objects remain process-local and are invalidated after restart; explicit re-review is required.",
+    "SQLite uniqueness/concurrency applies only to processes sharing one persistent host volume. No PostgreSQL or multi-host deployment is configured or tested.",
+    "Seller recovery HTTP route is locally integration-tested but not deployed. A fresh-process restart/replay fixture passes with mocked finality; no abrupt-crash drill or deployed persistence test was performed.",
+    "Actual buyer/seller Render recovery-token values were not accessed or compared. Both Blueprint entries are independently configured sync:false values.",
+    "Receipt has a deterministic digest and Registry identity references but no seller signing key/signature. CIS-8004 does not currently bind a receipt-signing key or lifecycle.",
+    "Render seller has no persistent volume configured. Required /var/data mount, PAYMENT_STATE_PATH and matching secret-manager token values are documented but not configured. Settlement and public payment remain disabled; Agent Card remains x402Support:false.",
+    "No current Stage 02 live Testnet payment, Testnet endpoint probe, independent agent or production paid-fulfilment interoperability was tested.",
+    "Seller recovery tests use mocked Registry/finality evidence; no live seller endpoint, facilitator, transaction, multi-host configuration or Testnet payment was exercised."
+  ],
+  "protocolSourcesChecked": [
+    {
+      "url": "https://github.com/x402-foundation/x402/blob/main/specs/x402-specification-v2.md",
+      "retrieved": "2026-11-30",
+      "note": "Moving main branch; protocol v2 structure and supported extension boundary reviewed."
+    },
+    {
+      "url": "https://github.com/x402-foundation/x402/blob/main/specs/transports-v2/http.md",
+      "retrieved": "2026-11-30",
+      "note": "Canonical PAYMENT-REQUIRED and PAYMENT-SIGNATURE HTTP header shapes reviewed."
+    },
+    {
+      "url": "https://docs.concordium.com/en/mainnet/how-to/integrations/x402-integration.html",
+      "retrieved": "2026-11-30",
+      "note": "Official high-level Concordium x402 integration lifecycle reviewed."
+    }
+  ],
+  "pinnedPackages": {
+    "@x402/core": "2.30.0",
+    "@x402/concordium": "2.30.0",
+    "@x402/fetch": "2.30.0",
+    "@concordium/web-sdk": "12.0.2"
+  }
+}

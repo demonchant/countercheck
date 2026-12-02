@@ -10,7 +10,7 @@ If hosted purchases are enabled, any visitor can use the one configured Testnet 
 
 ## Prerequisites for the local Testnet demo
 
-- Node.js 20 or newer and dependencies from the checked-in lockfile.
+- Node.js 22.13.0 or newer and dependencies from the checked-in lockfile. Buyer/seller recovery uses the built-in `node:sqlite` module.
 - Separate Testnet buyer, seller, and sponsor accounts; buyer/seller badges and current registered `agentWallet` matches.
 - Dedicated low-balance buyer and sponsor credentials, held only in ignored `.env` or a secret manager. Never use mainnet keys.
 - A seller endpoint that produces the expected exact native-CCD x402 challenge and calls the local authenticated facilitator for payment.
@@ -76,8 +76,12 @@ Copy `.env.example` to `.env` and fill values only on the builder's machine. Imp
 | `FACILITATOR_SETTLEMENT_ENABLED` | Facilitator settlement gate; default `false`. |
 | `FACILITATOR_MAX_AMOUNT_MICROCCD`, `FACILITATOR_MIN_SPONSOR_BALANCE_MICROCCD`, `FACILITATOR_STORE_PATH` | Facilitator amount cap, minimum reserve and local replay store. |
 | `SELLER_RESOURCE_ENABLED`, `SELLER_CHALLENGE_ONLY` | Seller resource mode; leave disabled or challenge-only unless a payment run is intended. |
+| `PAYMENT_STATE_PATH` | SQLite payment state path. Use an absolute path on persistent storage before enabling buyer payments or seller settlement. |
+| `SELLER_RECOVERY_TOKEN` | Shared buyer/seller recovery credential; at least 32 characters when payments are enabled. Inject through a secret manager, never source control. |
 | `AUDIT_LOG_PATH` | Local hash-linked receipt log, outside `public/`. |
 | `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_ALLOW_REMOTE` | Optional model host and name. Loopback is the default. Remote hosts require `OLLAMA_ALLOW_REMOTE=true` and HTTPS; prompts are sent to that configured host. |
+
+Render's current blueprint keeps `PAYMENTS_ENABLED=false`, `SELLER_CHALLENGE_ONLY=true`, and `FACILITATOR_SETTLEMENT_ENABLED=false`. The seller has no persistent disk configured, so its recovery store is not deployment-durable. Keep the seller Registry card at `x402Support:false`; see [`stage-02-payment-security.md`](stage-02-payment-security.md) for the exact deployment gate.
 
 ## Optional local assistant
 

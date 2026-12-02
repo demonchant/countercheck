@@ -131,7 +131,7 @@ After changing environment variables, redeploy the applicable service so it read
 
 ## Run locally
 
-Requirements: Node.js 20+, PowerShell on Windows, and a private `.env` based on [`.env.example`](.env.example). Do not commit `.env` or paste secrets into chat. The following commands install locked dependencies and start a **read-only/review-only** local server:
+Requirements: Node.js 22.13.0+, PowerShell on Windows, and a private `.env` based on [`.env.example`](.env.example). Do not commit `.env` or paste secrets into chat. The following commands install locked dependencies and start a **read-only/review-only** local server:
 
 ```powershell
 npm ci

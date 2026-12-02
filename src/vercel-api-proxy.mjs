@@ -16,6 +16,7 @@ const ROUTES = new Map([
   ["POST /api/prepare", "POST"],
   ["POST /api/approve", "POST"],
   ["POST /api/purchase", "POST"],
+  ["POST /api/payment/reconcile", "POST"],
   ["POST /api/receipt/acknowledge", "POST"],
 ]);
 
@@ -26,6 +27,7 @@ const SESSION_ROUTES = new Set([
   "POST /api/prepare",
   "POST /api/approve",
   "POST /api/purchase",
+  "POST /api/payment/reconcile",
   "POST /api/receipt/acknowledge",
 ]);
 
@@ -127,7 +129,7 @@ export async function handleBuyerApiProxy(request, response, env = process.env) 
   let identity;
   if (SESSION_ROUTES.has(`${method} ${pathname}`)) {
     identity = guestIdentity(request, response, token, env.VERCEL === "1");
-    if (!purchasesEnabled && pathname !== "/api/receipts" && pathname !== "/api/quote") {
+    if (!purchasesEnabled && pathname !== "/api/receipts" && pathname !== "/api/quote" && pathname !== "/api/payment/reconcile") {
       return sendJson(response, 403, { error: "testnet_purchases_not_enabled" });
     }
   }

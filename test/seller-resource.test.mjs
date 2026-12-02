@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { x402ResourceServer } from "@x402/core/server";
 import { x402HTTPResourceServer } from "@x402/core/http";
 import { ExactConcordiumScheme } from "@x402/concordium/exact/server";
+import { AccountAddress } from "@concordium/web-sdk";
 import { createChallengeOnlyFacilitator } from "../src/seller-challenge-only.mjs";
 import { parseChallenge } from "../src/payment.mjs";
 
 const network = "ccd:4221332d34e1694168c2a0c0b3fd0f27";
-const seller = "44khdNXk2yBn8PvJYFYNsKuZrV8oUvdHo23bL6dA7YyEYGkEF7";
-const sponsor = "4izZERn99ZDyiJ1PjBisVvaHMRNXZ2iZeKfwzd3Qxk6jfQMgY1";
+const accountFixture = (byte) => AccountAddress.fromBuffer(new Uint8Array(32).fill(byte)).toString();
+const seller = accountFixture(2);
+const sponsor = accountFixture(3);
 const publicResource = "https://countercheck-zid6.onrender.com/resource";
 
 test("x402 SDK generates a real v2 exact 1 CCD challenge for Testnet in challenge-only mode", async () => {
@@ -52,6 +54,7 @@ test("x402 SDK generates a real v2 exact 1 CCD challenge for Testnet in challeng
     sellerPayTo: seller,
     sponsorAddress: sponsor,
     maxSpendMicroCcd: "1000000",
+    sellerResourceUrl: publicResource,
   });
   assert.equal(challenge.error, undefined);
   assert.equal(challenge.payload.x402Version, 2);
@@ -62,4 +65,17 @@ test("x402 SDK generates a real v2 exact 1 CCD challenge for Testnet in challeng
   assert.equal(challenge.summary.payTo, seller);
   assert.equal(challenge.summary.feePayer, sponsor);
   assert.equal(challenge.summary.maxTimeoutSeconds, 60);
+});
+
+test("challenge-only facilitator cannot authorize or settle a paid resource", async () => {
+  const facilitator = createChallengeOnlyFacilitator({ network, sponsorAddress: sponsor });
+  const [verification, settlement] = await Promise.all([
+    facilitator.verify({}, {}),
+    facilitator.settle({}, {}),
+  ]);
+  assert.equal(verification.isValid, false);
+  assert.equal(verification.invalidReason, "settlement_disabled");
+  assert.equal(settlement.success, false);
+  assert.equal(settlement.errorReason, "settlement_disabled");
+  assert.equal(settlement.transaction, "");
 });

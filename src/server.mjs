@@ -7,7 +7,7 @@ import { config, missingPaymentSettings } from "./config.mjs";
 import { createBuyerApiAuthorizer } from "./api-auth.mjs";
 import { inspectBadge } from "./registry.mjs";
 import { appendAudit, recentAudit } from "./audit.mjs";
-import { approveTransactionReview, confirmPurchase, createQuote, prepareTransactionReview } from "./payment.mjs";
+import { approveTransactionReview, confirmPurchase, createQuote, listBuyerPaymentIntents, prepareTransactionReview, reconcilePaymentIntent } from "./payment.mjs";
 
 const root = resolve(fileURLToPath(new URL("../public", import.meta.url)));
 const contentTypes = new Map([[".html", "text/html; charset=utf-8"], [".css", "text/css; charset=utf-8"], [".js", "text/javascript; charset=utf-8"], [".svg", "image/svg+xml"]]);
@@ -112,9 +112,11 @@ const server = createServer(async (request, response) => {
     if (!owner.ok) return;
     try {
       const records = recentAudit(100);
+      const durableIntents = listBuyerPaymentIntents(owner.ownerId);
+      const combined = [...durableIntents, ...records.filter((record) => !durableIntents.some((intent) => intent.id === record.id))];
       return sendJson(response, 200, { records: config.remoteDeployment
-        ? records.filter((record) => record.buyerAuthorizationHash === ownerReceiptHash(owner.ownerId)).slice(0, 12)
-        : records.slice(0, 12) });
+        ? combined.filter((record) => record.buyerAuthorizationHash === ownerReceiptHash(owner.ownerId) || durableIntents.some((intent) => intent.id === record.id)).slice(0, 12)
+        : combined.slice(0, 12) });
     }
     catch { return sendJson(response, 500, { error: "Local receipt log could not be read." }); }
   }
@@ -158,6 +160,12 @@ const server = createServer(async (request, response) => {
     const owner = buyerOwner(request, response);
     if (!owner.ok) return;
     return sendJson(response, 200, await confirmPurchase(body.approvalId, body.signingDigest, owner.ownerId));
+  }
+  if (url.pathname === "/api/payment/reconcile") {
+    if (typeof body.intentId !== "string" || !/^[0-9a-f-]{36}$/iu.test(body.intentId)) return sendJson(response, 400, { error: "A recorded dispatch intent id is required." });
+    const owner = buyerOwner(request, response);
+    if (!owner.ok) return;
+    return sendJson(response, 200, await reconcilePaymentIntent(body.intentId, owner.ownerId));
   }
   if (url.pathname === "/api/receipt/acknowledge") {
     if (typeof body.recordId !== "string" || typeof body.transactionHash !== "string" || !/^(?:0x)?[0-9a-f]{64}$/iu.test(body.transactionHash)) {

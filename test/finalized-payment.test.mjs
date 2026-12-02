@@ -1,15 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import "../src/node-crypto-shims.mjs";
 import * as SDK from "@concordium/web-sdk";
+import { getPublicKey } from "@concordium/web-sdk/shims/ed25519";
 import { inspectFinalizedPayment, paidFulfillmentHasIndependentProof, readFinalizedPayment } from "../src/finalized-payment.mjs";
 import { buildSponsoredTransferReview, TESTNET } from "../src/payment-transaction.mjs";
+import { COUNTERCHECK_PAID_RESOURCE } from "../src/fulfillment-contract.mjs";
+import { digestJson } from "../src/seller-fulfillment.mjs";
+import { deliveryReceiptSigningMessage } from "../src/seller-receipt-signature.mjs";
 
+const accountFixture = (byte) => SDK.AccountAddress.fromBuffer(new Uint8Array(32).fill(byte)).toString();
 const expected = {
   network: TESTNET,
   transactionHash: "a".repeat(64),
-  sender: "3phKp6hd4vJU3WHexeVrc7mrkFbx3S9UtAxxsPEwE7S6rmNq7x",
-  recipient: "44khdNXk2yBn8PvJYFYNsKuZrV8oUvdHo23bL6dA7YyEYGkEF7",
-  sponsor: "4izZERn99ZDyiJ1PjBisVvaHMRNXZ2iZeKfwzd3Qxk6jfQMgY1",
+  sender: accountFixture(1),
+  recipient: accountFixture(2),
+  sponsor: accountFixture(3),
   amountMicroCcd: "1000000",
 };
 
@@ -80,27 +87,62 @@ test("readFinalizedPayment queries the locally expected hash and fails closed on
   assert.deepEqual(unavailable, { status: "unresolved", reason: "chain_read_unavailable" });
 });
 
-test("seller success headers alone cannot authorize a paid receipt", () => {
+test("seller success headers alone cannot authorize a paid receipt", async () => {
   const sellerClaims = {
     httpStatus: 200,
+    contentType: "application/json; charset=utf-8",
     settlement: { success: true },
     responseTransaction: expected.transactionHash,
-    body: { paid: true },
+    body: COUNTERCHECK_PAID_RESOURCE,
     expectedTransactionHash: expected.transactionHash,
   };
-  assert.equal(paidFulfillmentHasIndependentProof(sellerClaims), false);
-  assert.equal(paidFulfillmentHasIndependentProof({
+  assert.equal(await paidFulfillmentHasIndependentProof(sellerClaims), false);
+  assert.equal(await paidFulfillmentHasIndependentProof({ ...sellerClaims, body: { paid: true, network: TESTNET } }), false);
+  assert.equal(await paidFulfillmentHasIndependentProof({ ...sellerClaims, contentType: "text/plain" }), false);
+  assert.equal(await paidFulfillmentHasIndependentProof({
     ...sellerClaims,
     chainVerification: { status: "unresolved", transactionHash: expected.transactionHash },
   }), false);
-  assert.equal(paidFulfillmentHasIndependentProof({
+  assert.equal(await paidFulfillmentHasIndependentProof({
     ...sellerClaims,
     chainVerification: { status: "verified", transactionHash: "b".repeat(64) },
   }), false);
-  assert.equal(paidFulfillmentHasIndependentProof({
+  assert.equal(await paidFulfillmentHasIndependentProof({
     ...sellerClaims,
     chainVerification: { status: "verified", transactionHash: expected.transactionHash },
-  }), true);
+  }), false);
+  const requestDigest = "c".repeat(64);
+  const receipt = {
+    version: 1, network: TESTNET, transactionHash: expected.transactionHash,
+    sender: expected.sender, buyer: expected.sender, recipient: expected.recipient, sponsor: expected.sponsor,
+    amountMicroCcd: expected.amountMicroCcd, requestDigest, asset: "CCD",
+    blockHash: "block", buyerBadge: "buyer-badge", sellerBadge: "badge", sellerWallet: expected.recipient,
+    contentSha256: createHash("sha256").update(JSON.stringify(COUNTERCHECK_PAID_RESOURCE)).digest("hex"),
+    issuedAt: "2026-12-01T00:00:00.000Z",
+  };
+  receipt.receiptDigest = digestJson(receipt);
+  const signingKey = randomBytes(32).toString("hex");
+  const signerAddress = SDK.AccountAddress.fromBase58(expected.recipient);
+  const verifyKey = Buffer.from(await getPublicKey(Buffer.from(signingKey, "hex"))).toString("hex");
+  const accountInfo = {
+    accountAddress: signerAddress, accountThreshold: 1,
+    accountCredentials: { 0: { version: 0, value: { type: "initial", contents: {
+      regId: "f".repeat(64), credentialPublicKeys: { threshold: 1, keys: { 0: { schemeId: "Ed25519", verifyKey } } },
+    } } } },
+  };
+  const signature = await SDK.signMessage(signerAddress, deliveryReceiptSigningMessage(receipt), SDK.buildBasicAccountSigner(signingKey));
+  const verifiedReceipt = {
+    ...sellerClaims,
+    sellerReceipt: { version: 1, signerAccount: expected.recipient, receipt, signature },
+    expectedPayment: { ...expected, asset: "CCD", requestDigest, blockHash: "block", buyerBadge: "buyer-badge", sellerBadge: "badge", sellerWallet: expected.recipient },
+    chainVerification: { status: "verified", transactionHash: expected.transactionHash, sender: expected.sender, recipient: expected.recipient,
+      sponsor: expected.sponsor, amountMicroCcd: expected.amountMicroCcd, blockHash: "block" },
+    getSellerAccountInfo: async (address) => address === expected.recipient ? accountInfo : null,
+    sellerIdentityVerification: { status: "verified", active: true, binding: { network: "testnet", badge: "badge", agentWallet: expected.recipient } },
+  };
+  assert.equal(await paidFulfillmentHasIndependentProof(verifiedReceipt), true);
+  assert.equal(await paidFulfillmentHasIndependentProof({ ...verifiedReceipt, sellerReceipt: { ...receipt, recipient: expected.sender } }), false);
+  assert.equal(await paidFulfillmentHasIndependentProof({ ...verifiedReceipt, sellerReceipt: { ...verifiedReceipt.sellerReceipt, receipt: { ...receipt, contentSha256: "f".repeat(64) } } }), false);
 });
 
 test("Concordium SDK computes the expected hash from the exact signed transaction", async () => {
@@ -118,7 +160,7 @@ test("Concordium SDK computes the expected hash from the exact signed transactio
       microGTUPerEuro: { numerator: 1_000_000n, denominator: 1n },
     },
   });
-  const signed = await SDK.Transaction.sign(prepared.signable, SDK.buildBasicAccountSigner("01".repeat(32)));
+  const signed = await SDK.Transaction.sign(prepared.signable, SDK.buildBasicAccountSigner(randomBytes(32).toString("hex")));
   const hash = Buffer.from(SDK.Transaction.getAccountTransactionHash(SDK.Transaction.finalize(signed))).toString("hex");
   assert.match(hash, /^[0-9a-f]{64}$/u);
   assert.equal(inspectFinalizedPayment({ status: SDK.TransactionStatusEnum.Received }, { ...expected, transactionHash: hash }).status, "unresolved");

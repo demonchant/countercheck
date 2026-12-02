@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex,nofollow">
+    <title>Countercheck seller receipt signing</title>
+    <link rel="stylesheet" href="/app.css">
+    <script defer src="/seller-signing.bundle.js"></script>
+    <style>
+      main { max-width: 760px; margin: 3rem auto; padding: 0 1rem; }
+      .signing-request { margin: 1rem 0; padding: 1rem; border: 1px solid #bbb; border-radius: .75rem; }
+      .signing-request p { overflow-wrap: anywhere; white-space: pre-wrap; }
+      #signing-status[data-kind="error"] { color: #9d1b1b; }
+      #signing-status[data-kind="success"] { color: #176b3a; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Sign a Countercheck delivery receipt</h1>
+      <p>This page requests an off-chain Concordium account message signature for a receipt whose payment has already been independently finalized. It never submits a transaction or spends CCD.</p>
+      <p>Connected seller account: <code id="connected-account">not connected</code></p>
+      <p id="signing-status" role="status" aria-live="polite">Connect the Registry-bound seller wallet to review pending receipts.</p>
+      <p><button id="connect-wallet" type="button">Connect Testnet wallet</button> <button id="refresh-requests" type="button">Refresh receipts</button></p>
+      <section id="signing-requests" aria-label="Finalized receipts awaiting seller signature"></section>
+      <p><a href="/">Return to Countercheck</a></p>
+    </main>
+  </body>
+</html>

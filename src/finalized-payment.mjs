@@ -1,15 +1,33 @@
 import * as SDK from "@concordium/web-sdk";
+import { isExpectedPaidResourceBody } from "./fulfillment-contract.mjs";
+import { verifySellerSignedDeliveryReceipt } from "./seller-receipt-signature.mjs";
 
 const TESTNET = "ccd:4221332d34e1694168c2a0c0b3fd0f27";
 
-export function paidFulfillmentHasIndependentProof({ httpStatus, settlement, responseTransaction, body, expectedTransactionHash, chainVerification }) {
+export async function paidFulfillmentHasIndependentProof({ httpStatus, contentType, settlement, responseTransaction, body, sellerReceipt, expectedPayment, expectedTransactionHash, chainVerification, getSellerAccountInfo, sellerIdentityVerification }) {
   const expectedHash = String(expectedTransactionHash || "").replace(/^0x/iu, "").toLowerCase();
-  return httpStatus >= 200 && httpStatus < 300
+  const mediaType = String(contentType || "").split(";", 1)[0].trim().toLowerCase();
+  const settlementMatches = httpStatus >= 200 && httpStatus < 300
+    && mediaType === "application/json"
     && settlement?.success === true
     && String(responseTransaction || "").replace(/^0x/iu, "").toLowerCase() === expectedHash
-    && body?.paid === true
+    && isExpectedPaidResourceBody(body)
     && chainVerification?.status === "verified"
-    && chainVerification.transactionHash === expectedHash;
+    && chainVerification.transactionHash === expectedHash
+    && chainVerification.sender === expectedPayment?.sender
+    && chainVerification.recipient === expectedPayment?.recipient
+    && chainVerification.sponsor === expectedPayment?.sponsor
+    && chainVerification.amountMicroCcd === expectedPayment?.amountMicroCcd
+    && chainVerification.blockHash === expectedPayment?.blockHash;
+  if (!settlementMatches || typeof getSellerAccountInfo !== "function") return false;
+  if (sellerReceipt?.version !== 1 || typeof sellerReceipt.signerAccount !== "string"
+    || !sellerReceipt.receipt || !sellerReceipt.signature) return false;
+  try {
+    const accountInfo = await getSellerAccountInfo(expectedPayment.sellerWallet);
+    return await verifySellerSignedDeliveryReceipt({
+      content: JSON.stringify(body), envelope: sellerReceipt, expected: expectedPayment, accountInfo, sellerIdentityVerification,
+    });
+  } catch { return false; }
 }
 
 function address(value) {

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { assertBuyerPaymentDeployment } from "./payment-deployment-guards.mjs";
 import { renderResourceUrl, resolveBuyerSellerResourceUrl } from "./seller-resource-config.mjs";
 import { resolveBuyerApiRuntime } from "./api-auth.mjs";
 
@@ -8,7 +9,7 @@ function loadLocalEnv() {
     "REGISTRY_MCP_URL", "CONCORDIUM_NETWORK", "SELLER_ASSET", "SELLER_BADGE",
     "BUYER_BADGE", "SELLER_PAY_TO", "SELLER_RESOURCE_URL", "SELLER_RESOURCE_PUBLIC_URL",
     "MAX_SPEND_MICROCCD", "PAYMENTS_ENABLED", "CCD_ACCOUNT_ADDRESS",
-    "CCD_FACILITATOR_ADDRESS", "CCD_PRIVATE_KEY", "AUDIT_LOG_PATH",
+    "CCD_FACILITATOR_ADDRESS", "CCD_PRIVATE_KEY", "AUDIT_LOG_PATH", "PAYMENT_STATE_PATH", "SELLER_RECOVERY_TOKEN",
   ]);
   try {
     const contents = readFileSync(new URL("../.env", import.meta.url), "utf8");
@@ -76,6 +77,11 @@ const resource = resolveBuyerSellerResourceUrl({
   render: renderRuntime,
 });
 
+const paymentsEnabled = readBool("PAYMENTS_ENABLED");
+const paymentStatePath = process.env.PAYMENT_STATE_PATH || "./data/payment-state.sqlite";
+const sellerRecoveryToken = process.env.SELLER_RECOVERY_TOKEN || "";
+assertBuyerPaymentDeployment({ paymentsEnabled, paymentStatePath: process.env.PAYMENT_STATE_PATH || "", sellerRecoveryToken });
+
 export const config = Object.freeze({
   host: apiRuntime.host,
   remoteDeployment: apiRuntime.remote,
@@ -89,12 +95,14 @@ export const config = Object.freeze({
   sellerPayTo: process.env.SELLER_PAY_TO || "",
   sellerResourceUrl: resource,
   maxSpendMicroCcd,
-  paymentsEnabled: readBool("PAYMENTS_ENABLED"),
+  paymentsEnabled,
   settlementEnabled: readBool("FACILITATOR_SETTLEMENT_ENABLED"),
   accountAddress: process.env.CCD_ACCOUNT_ADDRESS || "",
   sponsorAddress: process.env.CCD_FACILITATOR_ADDRESS || "",
   privateKey: process.env.CCD_PRIVATE_KEY || "",
   auditPath: process.env.AUDIT_LOG_PATH || "./data/receipts.jsonl",
+  paymentStatePath,
+  sellerRecoveryToken,
 });
 
 export function missingPaymentSettings() {

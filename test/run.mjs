@@ -1,5 +1,10 @@
 import "./facilitator.test.mjs";
 import "./payment.test.mjs";
+import "./payment-state-store.test.mjs";
+import "./seller-fulfillment.test.mjs";
+import "./seller-recovery-http.test.mjs";
+import "./payment-deployment-guards.test.mjs";
+import "./seller-recovery-process.test.mjs";
 import "./finalized-payment.test.mjs";
 import "./payment-transaction.test.mjs";
 import "./seller-resource-config.test.mjs";
@@ -13,3 +18,7 @@ import "./a2a-workflow.test.mjs";
 import "./ollama-config.test.mjs";
 import "./agent-card.test.mjs";
 import "./seller-resource.test.mjs";
+import "./config.test.mjs";
+import "./registry.test.mjs";
+import "./seller-receipt-signature.test.mjs";
+import "./seller-receipt-signature-route.test.mjs";
